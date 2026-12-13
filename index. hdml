@@ -1,0 +1,54 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const fs = require('fs');
+const path = require('path');
+
+const ADMIN_EMAIL = 'admin@example.com';
+const ADMIN_PASSWORD = 'ChangeThisPassword123';
+const JWT_SECRET = 'put-a-long-random-secret-here';
+const DB_FILE = path.join(__dirname, 'db.json');
+
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+function loadDb() {
+  if (!fs.existsSync(DB_FILE)) {
+    const db = {
+      users: [{
+        id: 1, name: 'Admin', email: ADMIN_EMAIL,
+        password: bcrypt.hashSync(ADMIN_PASSWORD, 10),
+        role: 'admin', balance: 0
+      }],
+      prices: { uk_account: 5000, ai_course: 10000 },
+      payments: [],
+      nextUserId: 2,
+      nextPaymentId: 1
+    };
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  }
+  return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+}
+function saveDb(db) {
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+}
+
+function auth(req, res, next) {
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    next();
+  } catch (e) {
+    res.status(401).json({ error: 'Please log in first' });
+  }
+}
+function adminOnly(req, res, next) {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin only' });
+  }
+  next();
+}
+
+app.post('/api/signup', (req, res) => {
+  const { name, email, password
